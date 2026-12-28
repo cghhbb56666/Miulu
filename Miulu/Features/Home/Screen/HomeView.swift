@@ -115,6 +115,18 @@ struct HomeView: View {
                 sessionVersion: accounts.sessionVersion(for: .qq)
             )
         }
+        .task(id: recommendationTaskID(for: .kugou)) {
+            await loadRecommendations(for: .kugou, accountID: recommendationAccountID(for: .kugou),
+                                      sessionVersion: accounts.sessionVersion(for: .kugou))
+        }
+        .task(id: recommendationTaskID(for: .bodian)) {
+            await loadRecommendations(for: .bodian, accountID: recommendationAccountID(for: .bodian),
+                                      sessionVersion: accounts.sessionVersion(for: .bodian))
+        }
+        .task(id: recommendationTaskID(for: .kuwo)) {
+            await loadRecommendations(for: .kuwo, accountID: recommendationAccountID(for: .kuwo),
+                                      sessionVersion: accounts.sessionVersion(for: .kuwo))
+        }
         .task(id: recommendationTaskID(for: .appleMusic)) {
             await loadRecommendations(for: .appleMusic, accountID: recommendationAccountID(for: .appleMusic),
                                       sessionVersion: accounts.sessionVersion(for: .appleMusic))
@@ -226,7 +238,7 @@ struct HomeView: View {
     }
 
     private var personalizedRecommendationSources: [CatalogSource] {
-        [CatalogSource.appleMusic, .qq, .netease].filter {
+        [CatalogSource.appleMusic, .qq, .netease, .kugou, .bodian, .kuwo].filter {
             recommendationAccountID(for: $0) != nil
         }
     }
