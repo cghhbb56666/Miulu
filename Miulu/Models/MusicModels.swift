@@ -13,7 +13,14 @@ nonisolated struct CatalogSource: RawRepresentable, Codable, CaseIterable, Ident
     static let joox = CatalogSource(rawValue: "joox")!
     static let spotify = CatalogSource(rawValue: "spotify")!
     static let appleMusic = CatalogSource(rawValue: "appleMusic")!
-    static let allCases: [CatalogSource] = [.mock, .netease, .qq, .joox, .spotify, .appleMusic]
+    static let kugou = CatalogSource(rawValue: "kugou")!
+    static let qishui = CatalogSource(rawValue: "qishui")!
+    static let bodian = CatalogSource(rawValue: "bodian")!
+    static let kuwo = CatalogSource(rawValue: "kuwo")!
+    static let allCases: [CatalogSource] = [
+        .mock, .netease, .qq, .joox, .spotify, .appleMusic,
+        .kugou, .qishui, .bodian, .kuwo,
+    ]
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -38,6 +45,10 @@ nonisolated struct CatalogSource: RawRepresentable, Codable, CaseIterable, Ident
         case .joox: "Joox"
         case .spotify: "Spotify"
         case .appleMusic: "Apple Music"
+        case .kugou: "酷狗音乐"
+        case .qishui: "汽水音乐"
+        case .bodian: "波点音乐"
+        case .kuwo: "酷我音乐"
         default: rawValue
         }
     }
@@ -50,12 +61,16 @@ nonisolated struct CatalogSource: RawRepresentable, Codable, CaseIterable, Ident
         case .joox: "music.note.list"
         case .spotify: "dot.radiowaves.left.and.right"
         case .appleMusic: "music.note"
+        case .kugou: "music.note.list"
+        case .qishui: "drop.circle"
+        case .bodian: "waveform.circle"
+        case .kuwo: "music.quarternote.3"
         default: "music.note"
         }
     }
 
     static var remoteSources: [CatalogSource] {
-        CatalogSourcePriority.ordered([.netease, .qq, .joox, .appleMusic], by: { $0 })
+        CatalogSourcePriority.ordered([.netease, .qq, .joox, .appleMusic, .kugou, .qishui, .bodian, .kuwo], by: { $0 })
     }
 }
 
@@ -68,6 +83,10 @@ nonisolated enum CatalogSourcePriority {
         .qq: 300,
         .netease: 200,
         .joox: 100,
+        .kugou: 250,
+        .qishui: 240,
+        .kuwo: 230,
+        .bodian: 220,
     ]
 
     static func weight(_ source: CatalogSource) -> Int { weights[source] ?? 0 }
