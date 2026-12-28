@@ -39,7 +39,7 @@ private enum MiuluHomeWidgetFamilies {
     static var recent: [WidgetFamily] { [.systemSmall] + expanded }
     static var expanded: [WidgetFamily] {
         if #available(iOS 27.0, *) {
-            return [.systemMedium, .systemLarge, .systemExtraLarge, .systemExtraLargePortrait]
+            return [.systemMedium, .systemLarge, .systemExtraLarge]
         }
         return [.systemMedium, .systemLarge, .systemExtraLarge]
     }
@@ -133,7 +133,7 @@ private struct MiuluRecentWidgetView: View {
     }
 
     private var largeRowCount: Int {
-        if #available(iOS 27.0, *), family == .systemExtraLargePortrait { return 6 }
+        if false { return 6 }
         return 3
     }
 
@@ -210,7 +210,7 @@ private struct MiuluRecommendationsWidgetView: View {
 
     private var rowCount: Int {
         if family == .systemMedium { return 2 }
-        if #available(iOS 27.0, *), family == .systemExtraLargePortrait { return 6 }
+        if false { return 6 }
         return 4
     }
 
