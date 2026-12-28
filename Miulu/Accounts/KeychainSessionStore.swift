@@ -198,6 +198,31 @@ actor KeychainSessionStore {
                 "psrf_qqrefresh_token", "psrf_qqunionid",
             ]
             return values.filter { keys.contains($0.key) }
+        case .kugou:
+            guard values["userid"]?.isEmpty == false,
+                  values["token"]?.isEmpty == false else { return nil }
+            return values.filter {
+                ["userid", "token", "nickname", "avatar", "vipType"].contains($0.key)
+            }
+        case .bodian:
+            guard values["userid"]?.isEmpty == false,
+                  values["token"]?.isEmpty == false else { return nil }
+            return values.filter {
+                ["userid", "token", "nickname", "avatar"].contains($0.key)
+            }
+        case .kuwo:
+            guard values["userid"]?.isEmpty == false,
+                  (values["sid"] ?? values["websid"])?.isEmpty == false else { return nil }
+            return values.filter {
+                ["userid", "sid", "websid", "kw_token", "hm_key", "hm_val",
+                 "nickname", "avatar"].contains($0.key)
+            }
+        case .qishui:
+            guard values["userid"]?.isEmpty == false,
+                  values["sessionid"]?.isEmpty == false else { return nil }
+            return values.filter {
+                ["userid", "sessionid", "nickname", "avatar", "cookie"].contains($0.key)
+            }
         default:
             return nil
         }
