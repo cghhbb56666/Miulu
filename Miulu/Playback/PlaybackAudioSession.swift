@@ -40,22 +40,8 @@ nonisolated enum IOSAudioSessionActivation {
                 let session = AVAudioSession.sharedInstance()
                 do {
                     try session.setCategory(.playback, mode: .default)
-                    if #available(iOS 27.0, *) {
-                        session.activate(options: []) { activated, error in
-                            if let error {
-                                continuation.resume(throwing: error)
-                            } else if activated {
-                                continuation.resume()
-                            } else {
-                                continuation.resume(throwing: ActivationError.notActivated)
-                            }
-                        }
-                    } else {
-                        // iOS 26 has no asynchronous activation API. Keep this
-                        // blocking call on the dedicated serial queue.
-                        try session.setActive(true)
-                        continuation.resume()
-                    }
+                    try session.setActive(true)
+                    continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)
                 }
