@@ -127,6 +127,10 @@ struct HomeView: View {
             await loadRecommendations(for: .kuwo, accountID: recommendationAccountID(for: .kuwo),
                                       sessionVersion: accounts.sessionVersion(for: .kuwo))
         }
+        .task(id: recommendationTaskID(for: .qishui)) {
+            await loadRecommendations(for: .qishui, accountID: recommendationAccountID(for: .qishui),
+                                      sessionVersion: accounts.sessionVersion(for: .qishui))
+        }
         .task(id: recommendationTaskID(for: .appleMusic)) {
             await loadRecommendations(for: .appleMusic, accountID: recommendationAccountID(for: .appleMusic),
                                       sessionVersion: accounts.sessionVersion(for: .appleMusic))
@@ -238,7 +242,7 @@ struct HomeView: View {
     }
 
     private var personalizedRecommendationSources: [CatalogSource] {
-        [CatalogSource.appleMusic, .qq, .netease, .kugou, .bodian, .kuwo].filter {
+        [CatalogSource.appleMusic, .qq, .netease, .kugou, .qishui, .bodian, .kuwo].filter {
             recommendationAccountID(for: $0) != nil
         }
     }
