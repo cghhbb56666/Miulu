@@ -39,6 +39,9 @@ struct MiuluApp: App {
             .qq: QQMusicService.shared,
             .joox: JooxMusicService.shared,
             .appleMusic: AppleMusicService.shared,
+            .kugou: KugouMusicService.shared,
+            .bodian: BodianMusicService.shared,
+            .kuwo: KuwoMusicService.shared,
         ], isSourceEnabled: { source in
             source != .appleMusic || access.isEnabled(.appleMusic)
         })
