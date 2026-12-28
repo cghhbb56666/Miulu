@@ -63,7 +63,6 @@ final class CarPlayCoordinator: NSObject, CPNowPlayingTemplateObserver {
         CPNowPlayingTemplate.shared.add(self)
         CPNowPlayingTemplate.shared.upNextTitle = "播放队列"
         CPNowPlayingTemplate.shared.isAlbumArtistButtonEnabled = false
-        if #available(iOS 27.0, *) { CPNowPlayingTemplate.shared.allowsMiniPlayer = true }
         saveObserver = NotificationCenter.default.addObserver(
             forName: ModelContext.didSave, object: services.context, queue: .main
         ) { [weak self] notification in
