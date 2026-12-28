@@ -380,7 +380,7 @@ final class QishuiPassportSession: NSObject, WKNavigationDelegate {
     if (typeof window.bdms?.init !== 'function') throw new Error('sdk unavailable');
     await window.bdms.init({aid: 386088, paths: ['/passport']});
     return true;
-        """#
+    """#
 
     private static let sendScript = #"""
 
@@ -406,5 +406,5 @@ final class QishuiPassportSession: NSObject, WKNavigationDelegate {
         xhr.ontimeout = () => reject(new Error('timeout'));
         xhr.send(body === null ? null : body);
     });
-        """#
+    """#
 }
