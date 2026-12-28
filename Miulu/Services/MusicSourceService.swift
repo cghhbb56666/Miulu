@@ -398,7 +398,7 @@ nonisolated struct MusicCatalogPage<Item: Sendable>: Sendable {
     }
 }
 
-extension MusicCatalogPage: Codable where Item: Codable {}
+nonisolated extension MusicCatalogPage: Codable where Item: Codable {}
 
 nonisolated struct MusicArtistContent: Codable, Sendable {
     let tracks: MusicCatalogPage<MusicTrackSnapshot>
