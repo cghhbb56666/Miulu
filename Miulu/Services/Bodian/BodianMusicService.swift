@@ -260,10 +260,10 @@ actor BodianMusicService: MusicSourceService, MusicHomeRecommendationService {
 
     // MARK: Playback (FLAC first, never preview)
 
-    func streamURL(for request: CatalogPlaybackRequest) async throws -> URL {
+    func streamURL(for playback: CatalogPlaybackRequest) async throws -> URL {
         await loadCredentialIfNeeded()
         // playbackID: musicId|freeSign
-        let parts = request.playbackID.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let parts = playback.playbackID.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         guard let musicID = parts.first, !musicID.isEmpty else {
             throw MusicServiceError.streamUnavailable
         }
@@ -298,8 +298,8 @@ actor BodianMusicService: MusicSourceService, MusicHomeRecommendationService {
                 guard let data = PlatformJSON.dictionary(json["data"]) else { continue }
                 let served = PlatformJSON.double(data["duration"]) ?? 0
                 // Preview-clip heuristic: served far shorter than the song.
-                if served > 0, request.duration >= 90,
-                   served <= 60, served < request.duration * 0.75 {
+                if served > 0, playback.duration >= 90,
+                   served <= 60, served < playback.duration * 0.75 {
                     continue
                 }
                 let text = PlatformJSON.string(data["audioHttpsUrl"])
@@ -316,9 +316,9 @@ actor BodianMusicService: MusicSourceService, MusicHomeRecommendationService {
 
     // MARK: Lyrics
 
-    func lyrics(for request: CatalogLyricsRequest) async throws -> SourceLyrics {
-        let musicID = request.playbackID.split(separator: "|").first.map(String.init)
-            ?? request.playbackID
+    func lyrics(for lyricsRequest: CatalogLyricsRequest) async throws -> SourceLyrics {
+        let musicID = lyricsRequest.playbackID.split(separator: "|").first.map(String.init)
+            ?? lyricsRequest.playbackID
         let inner = "type=lyric&req=2&lrcx=1&rid=\(musicID)&songname=&artist=&corp=kuwo&fromchannel=bodian"
         let encoded = Data(inner.utf8).base64EncodedString()
         let json = try await request(
@@ -344,7 +344,7 @@ actor BodianMusicService: MusicSourceService, MusicHomeRecommendationService {
             guard innerStamp.first?.isNumber == true,
                   seenTimestamps.insert(stamp).inserted else { continue }
             let cleaned = text.replacingOccurrences(
-                of: "<-?[0-9]+,-?[0-9]+>", with: "", options: .regularExpression
+                of: "<-?[0-9]+,-?[0-9]+>", with: "", options: NSString.CompareOptions.regularExpression
             )
             lines.append(cleaned)
         }
