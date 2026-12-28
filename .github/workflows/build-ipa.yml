@@ -2,7 +2,7 @@ name: Build unsigned IPA
 on: workflow_dispatch
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-27-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
