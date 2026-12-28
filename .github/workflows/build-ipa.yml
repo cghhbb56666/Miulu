@@ -13,7 +13,7 @@ jobs:
       - name: Build iphoneos unsigned
         run: |
           set -o pipefail
-          xcodebuild build -project Miulu.xcodeproj -scheme Miulu -configuration Release -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" | grep -E "error:|warning: .*deprecated|BUILD|Signing|Validate" || true
+          xcodebuild build -project Miulu.xcodeproj -scheme Miulu -configuration Release -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" | grep -E "error:|warning: .*deprecated|BUILD|Signing|Validate"
       - name: Package IPA
         run: |
           APP=$(find build/Build/Products -maxdepth 2 -name "Miulu.app" | head -1)
