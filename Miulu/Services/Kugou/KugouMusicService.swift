@@ -361,7 +361,11 @@ actor KugouMusicService: MusicSourceService, MusicHomeRecommendationService {
         // playbackID: hash|albumAudioId|albumId|hiresHash|losslessHash|exhighHash
         let albumAudioId = parts.count > 1 ? parts[1] : ""
         let albumId = parts.count > 2 ? parts[2] : ""
+        // Master first (Coda parity): viper_clear on the Hi-Res hash,
+        // accepted only when the server really serves that tier (not a
+        // hash backup); then Hi-Res, lossless, and below. Never downgrade.
         let qualityHashes: [(quality: String, hash: String)] = [
+            ("viper_clear", parts.count > 3 ? parts[3] : ""),
             ("high", parts.count > 3 ? parts[3] : ""),
             ("flac", parts.count > 4 ? parts[4] : ""),
             ("320", parts.count > 5 ? parts[5] : ""),
@@ -390,23 +394,38 @@ actor KugouMusicService: MusicSourceService, MusicHomeRecommendationService {
         // Concept edition first (paid/master), then standard, then tracker.
         let appids = isLoggedIn ? ["3116", "1005"] : ["1005"]
         for appid in appids {
-            if let url = try? await v5URL(
+            if let candidate = try? await v5Candidate(
                 hash: hash, quality: quality, appid: appid,
                 albumAudioId: albumAudioId, albumId: albumId
             ) {
-                urls.append(url)
+                // viper_clear counts as master only when not served as a
+                // lower-tier hash backup and the file is lossless-grade.
+                if quality == "viper_clear",
+                   candidate.isHashBackup || !candidate.isLosslessGrade {
+                    continue
+                }
+                urls.append(candidate.url)
             }
         }
-        if let url = try? await trackerURL(hash: hash, albumAudioId: albumAudioId, albumId: albumId) {
+        // Tracker cannot serve the master tier; skip it there so a lower
+        // stream never wins over the Hi-Res attempt that follows.
+        if quality != "viper_clear",
+           let url = try? await trackerURL(hash: hash, albumAudioId: albumAudioId, albumId: albumId) {
             urls.append(url)
         }
         return urls
     }
 
-    private func v5URL(
+    private struct V5Candidate {
+        let url: URL
+        let isHashBackup: Bool
+        let isLosslessGrade: Bool
+    }
+
+    private func v5Candidate(
         hash: String, quality: String, appid: String,
         albumAudioId: String, albumId: String
-    ) async throws -> URL {
+    ) async throws -> V5Candidate {
         let lowerHash = hash.lowercased()
         let keySalt = appid == "3116"
             ? "185672dd44712f60bb1736df5a377e82"
@@ -449,7 +468,19 @@ actor KugouMusicService: MusicSourceService, MusicHomeRecommendationService {
         request.setValue("1", forHTTPHeaderField: "kg-rc")
         request.setValue("5d816a0", forHTTPHeaderField: "kg-thash")
         let json = try await PlatformHTTP.jsonObject(session, request)
-        return try Self.playURL(from: json)
+        let layer = PlatformJSON.dictionary(json["data"]) ?? json
+        let ext = (PlatformJSON.string(layer["extName"])
+            ?? PlatformJSON.string(layer["extname"])
+            ?? PlatformJSON.string(layer["format"]) ?? "").lowercased()
+        let bitrate = PlatformJSON.double(
+            layer["bitRate"] ?? layer["bitrate"] ?? layer["bit_rate"]
+        ) ?? 0
+        let losslessExts: Set<String> = ["flac", "ape", "wav", "m4a", "alac", "dsf", "dff"]
+        return V5Candidate(
+            url: try Self.playURL(from: json),
+            isHashBackup: (PlatformJSON.int(layer["is_hash_backup"]) ?? 0) == 1,
+            isLosslessGrade: losslessExts.contains(ext) || bitrate > 320_000
+        )
     }
 
     private func trackerURL(hash: String, albumAudioId: String, albumId: String) async throws -> URL {
