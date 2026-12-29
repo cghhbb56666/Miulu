@@ -44,6 +44,8 @@ struct HomeView: View {
                     .padding(.top, 8)
 #endif
 
+                codaStyleHomeSection
+
                 if showsDiscoveryUnavailable {
                     discoveryUnavailableContent
                 } else {
@@ -52,7 +54,6 @@ struct HomeView: View {
                     }
                     HomeRecentlyPlayedContainer()
                     HomeListeningSection()
-                    featuredSection
 
                     if let scene = editorial.sections.dropFirst().first {
                         HomeEditorialSectionView(section: scene, retry: retryEditorial)
@@ -473,6 +474,243 @@ struct HomeView: View {
             imported.append(track)
         }
         return imported
+    }
+
+    // MARK: - Coda-style home (aggregate roaming pinned + platform cards)
+
+    private struct PlatformHomeCard: Identifiable {
+        enum Action {
+            case remotePlaylist(MusicPlaylistSnapshot)
+            case trackQueue(source: CatalogSource, tracks: [Track])
+        }
+        let id: String
+        let title: String
+        let subtitle: String
+        let source: CatalogSource
+        let artworkURL: String?
+        let action: Action
+    }
+
+    /// Interleaved roaming/daily tracks from every logged-in platform,
+    /// deduplicated by song + artist across platforms.
+    private var aggregateRoamingTracks: [Track] {
+        let perSource = personalizedRecommendationSources.map {
+            activeRecommendationStates[$0]?.tracks ?? []
+        }
+        var result: [Track] = []
+        var seen = Set<String>()
+        var index = 0
+        while result.count < 60 {
+            var advanced = false
+            for tracks in perSource where index < tracks.count {
+                advanced = true
+                let track = tracks[index]
+                let key = "\(track.name.lowercased())|\(track.artistName.lowercased())"
+                if seen.insert(key).inserted {
+                    result.append(track)
+                    if result.count >= 60 { break }
+                }
+            }
+            if !advanced { break }
+            index += 1
+        }
+        return result
+    }
+
+    private var aggregateSourceCount: Int {
+        personalizedRecommendationSources.filter {
+            !(activeRecommendationStates[$0]?.tracks.isEmpty ?? true)
+        }.count
+    }
+
+    private var platformHomeCards: [PlatformHomeCard] {
+        var cards: [PlatformHomeCard] = []
+        for source in personalizedRecommendationSources {
+            guard let state = activeRecommendationStates[source] else { continue }
+            let roamingDaily = state.playlists.filter {
+                ["roaming", "daily"].contains($0.snapshot.externalID)
+            }
+            if !roamingDaily.isEmpty {
+                for playlist in roamingDaily {
+                    let snapshot = playlist.snapshot
+                    cards.append(PlatformHomeCard(
+                        id: "card:\(snapshot.id)",
+                        title: snapshot.title,
+                        subtitle: source.displayName,
+                        source: source,
+                        artworkURL: snapshot.artworkURL,
+                        action: .remotePlaylist(snapshot)
+                    ))
+                }
+            } else if !state.tracks.isEmpty {
+                let title: String
+                switch source {
+                case .netease: title = "网易云每日推荐"
+                case .appleMusic: title = "Apple Music 推荐"
+                case .qq: title = "QQ 猜你喜欢"
+                default: title = "\(source.displayName)推荐"
+                }
+                cards.append(PlatformHomeCard(
+                    id: "card:queue:\(source.rawValue)",
+                    title: title,
+                    subtitle: "\(source.displayName) · \(state.tracks.count) 首",
+                    source: source,
+                    artworkURL: state.tracks.lazy.compactMap(\.coverURL).first,
+                    action: .trackQueue(source: source, tracks: state.tracks)
+                ))
+            } else if let first = state.playlists.first {
+                let snapshot = first.snapshot
+                cards.append(PlatformHomeCard(
+                    id: "card:\(snapshot.id)",
+                    title: snapshot.title,
+                    subtitle: source.displayName,
+                    source: source,
+                    artworkURL: snapshot.artworkURL,
+                    action: .remotePlaylist(snapshot)
+                ))
+            }
+        }
+        return cards
+    }
+
+    @ViewBuilder
+    private var codaStyleHomeSection: some View {
+        if !personalizedRecommendationSources.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                aggregateRoamingBar
+                if !platformHomeCards.isEmpty {
+                    LazyVGrid(
+                        columns: [GridItem(.flexible(), spacing: 12),
+                                  GridItem(.flexible(), spacing: 12)],
+                        spacing: 12
+                    ) {
+                        ForEach(platformHomeCards) { card in
+                            platformCardView(card)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var aggregateRoamingBar: some View {
+        let tracks = aggregateRoamingTracks
+        return Button {
+            guard let first = tracks.shuffled().first else { return }
+            let queue = [first] + tracks.filter { $0.localID != first.localID }.shuffled()
+            player.play(first, in: queue, context: modelContext,
+                        originTitle: "跨平台聚合漫游")
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 40))
+                    .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("跨平台聚合漫游")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Text(tracks.isEmpty
+                         ? "正在加载各平台漫游…"
+                         : "\(aggregateSourceCount) 个平台 · \(tracks.count) 首，点开直放")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer()
+                Image(systemName: "shuffle")
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .padding(16)
+            .background(
+                LinearGradient(
+                    colors: [.indigo, .purple, .pink],
+                    startPoint: .leading, endPoint: .trailing
+                ),
+                in: RoundedRectangle(cornerRadius: 18)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(tracks.isEmpty)
+    }
+
+    private func platformCardView(_ card: PlatformHomeCard) -> some View {
+        Button {
+            switch card.action {
+            case .remotePlaylist(let snapshot):
+                let intent = player.beginPlaybackIntent()
+                Task { @MainActor in
+                    do {
+                        try await play(snapshot, intent: intent)
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        playbackErrorMessage = error.localizedDescription
+                        isShowingPlaybackError = true
+                    }
+                }
+            case .trackQueue(let source, let tracks):
+                playRecommendationQueue(source: source, tracks: tracks.shuffled())
+            }
+        } label: {
+            ZStack(alignment: .bottomLeading) {
+                cardArtwork(card)
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.55)],
+                    startPoint: .center, endPoint: .bottom
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(card.subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                }
+                .padding(10)
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: .topTrailing)
+                    .padding(8)
+            }
+            .frame(height: 96)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func cardArtwork(_ card: PlatformHomeCard) -> some View {
+        if let artworkURL = card.artworkURL, let url = URL(string: artworkURL) {
+            AsyncImage(url: url) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                platformGradient(card.source)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+        } else {
+            platformGradient(card.source)
+        }
+    }
+
+    private func platformGradient(_ source: CatalogSource) -> some View {
+        let colors: [Color]
+        switch source {
+        case .kugou: colors = [.blue, .cyan]
+        case .qishui: colors = [.teal, .green]
+        case .kuwo: colors = [.orange, .yellow]
+        case .bodian: colors = [.purple, .indigo]
+        case .qq: colors = [.green, .mint]
+        case .netease: colors = [.red, .pink]
+        case .appleMusic: colors = [.pink, .red]
+        default: colors = [.gray, .indigo]
+        }
+        return LinearGradient(colors: colors, startPoint: .topLeading,
+                              endPoint: .bottomTrailing)
     }
 
     private var greeting: String {
