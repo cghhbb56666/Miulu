@@ -307,7 +307,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Configuration/CarPlay.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Configuration/MacOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEAD_CODE_STRIPPING = YES;
 				MIULU_CARPLAY_ENTITLEMENTS = Configuration/CarPlay.entitlements;
 				ENABLE_APP_SANDBOX = YES;
@@ -362,7 +362,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Configuration/CarPlay.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Configuration/MacOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEAD_CODE_STRIPPING = YES;
 				MIULU_CARPLAY_ENTITLEMENTS = Configuration/CarPlay.entitlements;
 				ENABLE_APP_SANDBOX = YES;
@@ -532,7 +532,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Configuration/Widgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LyricsActivityExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Miulu 小组件";
@@ -560,7 +560,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Configuration/Widgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LyricsActivityExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Miulu 小组件";
@@ -588,7 +588,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MiuluMessages/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Miulu;
@@ -612,7 +612,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MiuluMessages/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Miulu;
