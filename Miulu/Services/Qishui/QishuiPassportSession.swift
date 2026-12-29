@@ -3,6 +3,14 @@ import Foundation
 import Security
 import WebKit
 
+/// Blocks redirects so cookie headers never reach another host.
+final class QishuiNoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 enum QishuiPassportError: LocalizedError {
     case initialization, missingSignature, network, invalidResponse, verificationCancelled, verificationUnavailable
     var errorDescription: String? {

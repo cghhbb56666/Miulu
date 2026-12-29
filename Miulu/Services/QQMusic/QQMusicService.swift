@@ -1913,28 +1913,78 @@ actor QQMusicService: MusicSourceService, MusicAccountPlaylistMutationService, M
     ) async throws -> URL {
         guard providerType >= 0 else { throw MusicServiceError.streamUnavailable }
         let current = snapshot.credential
-        let envelope = try await postMusicU(
-            requestKey: "music.vkey.GetEVkey.GetUrl",
-            module: "music.vkey.GetEVkey",
-            method: "GetUrl",
-            parameter: [
-                "guid": randomGUID(),
-                "songmid": [playbackID],
-                "songtype": [providerType],
-                "uin": current?.musicID ?? "0",
-                "loginflag": current == nil ? 0 : 1,
-                "platform": "20",
-                "xcdn": 1,
-            ],
-            credential: current,
-            common: webCommon(credential: current),
-            credentialRevision: snapshot.authenticatedRevision
-        )
-        return try resolveStreamURL(
-            envelope: envelope,
-            playbackID: playbackID,
-            defaultCDN: "https://ws6.stream.qqmusic.qq.com/"
-        )
+        // Master first: RS01 (Hi-Res/master) -> F000 (lossless) -> M800 -> M500,
+        // downgrading only when a tier serves no playable URL for that prefix.
+        var fallback: URL?
+        var lastError: Error?
+        for prefix in ["RS01", "F000", "M800", "M500"] {
+            try Task.checkCancellation()
+            let ext = (prefix == "RS01" || prefix == "F000") ? "flac" : "mp3"
+            let filenames = [
+                "\(prefix)\(playbackID)\(playbackID).\(ext)",
+                "\(prefix)\(playbackID).\(ext)",
+            ]
+            do {
+                let envelope = try await postMusicU(
+                    requestKey: "music.vkey.GetEVkey.GetUrl",
+                    module: "music.vkey.GetEVkey",
+                    method: "GetUrl",
+                    parameter: [
+                        "guid": randomGUID(),
+                        "filename": filenames,
+                        "songmid": Array(repeating: playbackID, count: filenames.count),
+                        "songtype": Array(repeating: providerType, count: filenames.count),
+                        "uin": current?.musicID ?? "0",
+                        "loginflag": current == nil ? 0 : 1,
+                        "platform": "20",
+                        "xcdn": 1,
+                    ],
+                    credential: current,
+                    common: webCommon(credential: current),
+                    credentialRevision: snapshot.authenticatedRevision
+                )
+                let url = try resolveStreamURL(
+                    envelope: envelope,
+                    playbackID: playbackID,
+                    defaultCDN: "https://ws6.stream.qqmusic.qq.com/"
+                )
+                if url.path.contains(prefix) { return url }
+                if fallback == nil { fallback = url }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+            }
+        }
+        if let fallback { return fallback }
+        // Plain request (no filename) as the last resort, as before.
+        do {
+            let envelope = try await postMusicU(
+                requestKey: "music.vkey.GetEVkey.GetUrl",
+                module: "music.vkey.GetEVkey",
+                method: "GetUrl",
+                parameter: [
+                    "guid": randomGUID(),
+                    "songmid": [playbackID],
+                    "songtype": [providerType],
+                    "uin": current?.musicID ?? "0",
+                    "loginflag": current == nil ? 0 : 1,
+                    "platform": "20",
+                    "xcdn": 1,
+                ],
+                credential: current,
+                common: webCommon(credential: current),
+                credentialRevision: snapshot.authenticatedRevision
+            )
+            return try resolveStreamURL(
+                envelope: envelope,
+                playbackID: playbackID,
+                defaultCDN: "https://ws6.stream.qqmusic.qq.com/"
+            )
+        } catch {
+            if let lastError, !(lastError is MusicServiceError) { throw lastError }
+            throw error
+        }
     }
 
     private func resolveStreamURL(

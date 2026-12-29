@@ -91,6 +91,7 @@ struct PlaybackQualityMenu: View {
         case .high: "高品质"
         case .lossless: "无损"
         case .hiRes: "Hi-Res"
+        case .master: "母带"
         }
     }
 

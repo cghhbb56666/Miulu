@@ -81,6 +81,7 @@ enum PlaybackQuality: Int, CaseIterable, Identifiable, Sendable {
     case high = 320
     case lossless = 740
     case hiRes = 999
+    case master = 1999
 
     var id: Self { self }
 
@@ -91,6 +92,7 @@ enum PlaybackQuality: Int, CaseIterable, Identifiable, Sendable {
         case .high: "高品质"
         case .lossless: "无损"
         case .hiRes: "Hi-Res"
+        case .master: "母带"
         }
     }
 }
@@ -227,7 +229,7 @@ final class PlayerController {
             if activeLyricsLineID != oldValue { refreshLiveLyrics() }
         }
     }
-    var preferredQuality: PlaybackQuality = .hiRes {
+    var preferredQuality: PlaybackQuality = .master {
         didSet {
             guard preferredQuality != oldValue else { return }
             UserDefaults.standard.set(
@@ -345,7 +347,8 @@ final class PlayerController {
         let defaults = UserDefaults.standard
         if let rawQuality = defaults.object(forKey: Self.preferredQualityKey) as? NSNumber,
            let storedQuality = PlaybackQuality(rawValue: rawQuality.intValue) {
-            preferredQuality = storedQuality
+            // Master tier is new: upgrade the previous top choice (Hi-Res).
+            preferredQuality = storedQuality == .hiRes ? .master : storedQuality
         }
         for playbackEngine in [engine, standbyEngine] {
             playbackEngine.actionAtItemEnd = .pause
@@ -2175,7 +2178,8 @@ final class PlayerController {
             let resolved = try await UnlockChannelStore.shared.resolve(
                 fallbackQuery,
                 channel: unlockChannel,
-                bitrate: preferredQuality.rawValue
+                // Unlock channels cap at 999; master applies to official streams.
+                bitrate: min(preferredQuality.rawValue, 999)
             )
             return PlaybackCandidate(
                 url: resolved.url,

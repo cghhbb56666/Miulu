@@ -1434,9 +1434,9 @@ actor NeteaseMusicService: MusicSourceService, MusicAccountPlaylistMutationServi
         // Authenticated requests carry MUSIC_U and therefore retain the user's
         // paid catalogue access. Anonymous requests use the same official API;
         // callers may fall back to UnlockService only when no official URL exists.
-        // Prefer the desktop client's 192 kbps tier. Some catalogue entries only
-        // expose the standard tier, so a missing URL is retried at 128 kbps.
-        for level in ["higher", "standard"] {
+        // Master first (jymaster), then Hi-Res/lossless/exhigh, downgrading
+        // only when a tier serves no playable URL.
+        for level in ["jymaster", "hires", "lossless", "exhigh", "higher", "standard"] {
             try Task.checkCancellation()
             if let url = try await requestStreamURL(
                 id: id,
@@ -1780,7 +1780,7 @@ actor NeteaseMusicService: MusicSourceService, MusicAccountPlaylistMutationServi
             payload: [
                 "ids": "[\(id)]",
                 "level": level,
-                "encodeType": "mp3",
+                "encodeType": ["jymaster", "hires", "lossless"].contains(level) ? "flac" : "mp3",
             ]
         )
         guard requestRevision == sessionRevision else { throw CancellationError() }
