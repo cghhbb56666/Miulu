@@ -58,6 +58,8 @@ nonisolated enum MusicLoginErrorPresentation {
                 return "网络连接暂时不可用，请检查网络后重试。"
             case .loginExpired:
                 return "登录确认已失效，请重新扫码。"
+            case .requestFailed(let message):
+                return message
             default:
                 break
             }

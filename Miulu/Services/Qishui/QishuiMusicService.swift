@@ -143,29 +143,68 @@ actor QishuiMusicService: MusicSourceService, MusicHomeRecommendationService {
         if let expiry = qrExpiry[ticket.token], expiry < Date.now {
             return .expired
         }
-        let request = passportRequest(
-            path: "/passport/web/check_qrconnect/",
-            query: [
-                ("aid", "386088"), ("passport_jssdk_version", "2.4.13"),
-                ("passport_jssdk_type", "normal"), ("is_from_ttaccountsdk", "1"),
-            ],
-            form: [
-                ("token", ticket.token), ("need_logo", "false"),
-                ("need_short_url", "false"), ("is_frontier", "true"),
-                ("is_new_login", "1"), ("next", "https://api.qishui.com"),
+        var response = try await checkQRConnect(
+            passport: passport, token: ticket.token, extraForm: [], extraQuery: []
+        )
+        if qrErrorCode(response) == 2046 {
+            // Second verification (same flow as Coda): expand the decision,
+            // show the official verification component, then resend the
+            // confirmation with the business parameters.
+            qrExpiry[ticket.token] = Date.now.addingTimeInterval(600)
+            var decision = response.body
+            if let data = PlatformJSON.dictionary(response.body["data"]) {
+                for (key, value) in data { decision[key] = value }
+            }
+            decision["data"] = nil
+            if decision["verify_portrait_id"] == nil {
+                decision["verify_portrait_id"] = passportPortraitID
+            }
+            let general: [String: String] = [
+                "device_id": passportDeviceID, "install_id": passportInstallID,
+                "did": passportDeviceID, "iid": passportInstallID,
+                "device_platform": "PC", "version_code": "3.5.2",
             ]
-        )
-        let response = try await passport.send(request)
-        qrCookies[ticket.token] = mergeCookies(
-            qrCookies[ticket.token] ?? "", response.cookieHeader
-        )
-        let data = PlatformJSON.dictionary(response.body["data"]) ?? [:]
-        if let sessionCookie = PlatformJSON.string(data["session_cookie"]) {
-            qrCookies[ticket.token] = mergeCookies(qrCookies[ticket.token] ?? "", sessionCookie)
+            if PlatformJSON.string(decision["verify_from"]) == "verify_center" {
+                var payload = decision
+                payload["aid"] = "386088"
+                payload["is_login"] = nil
+                for (key, value) in general { payload[key] = value }
+                let expanded = try await passport.send(passportRequest(
+                    path: "/passport/safe/pack_verify_ways_data/",
+                    query: [("aid", "386088")],
+                    form: try Self.verificationParameters(
+                        payload, protectingIdentity: false
+                    ).map { ($0.key, $0.value) }
+                ))
+                let expandedData = PlatformJSON.dictionary(expanded.body["data"])
+                    ?? expanded.body
+                for (key, value) in expandedData { decision[key] = value }
+            }
+            let business = try Self.verificationParameters(decision["biz_params"])
+            await MainActor.run {
+                QishuiVerificationPresenter.shared.webView = passport.verificationView
+            }
+            do {
+                try await passport.verify(decision, generalParameters: general)
+            } catch {
+                await MainActor.run {
+                    QishuiVerificationPresenter.shared.webView = nil
+                }
+                throw MusicServiceError.requestFailed(
+                    "汽水安全验证未完成，请刷新二维码后重新扫码"
+                )
+            }
+            await MainActor.run {
+                QishuiVerificationPresenter.shared.webView = nil
+            }
+            response = try await checkQRConnect(
+                passport: passport, token: ticket.token,
+                extraForm: business.map { ($0.key, $0.value) },
+                extraQuery: [("isResend", "true")]
+            )
         }
-        let error = PlatformJSON.int(data["error_code"])
-            ?? PlatformJSON.int(response.body["error_code"])
-            ?? PlatformJSON.int(response.body["status_code"]) ?? 0
+        let data = PlatformJSON.dictionary(response.body["data"]) ?? [:]
+        let error = qrErrorCode(response)
         let status = (PlatformJSON.string(data["status"])
             ?? PlatformJSON.string(data["qr_status"])
             ?? PlatformJSON.string(response.body["status"]) ?? "").lowercased()
@@ -173,26 +212,106 @@ actor QishuiMusicService: MusicSourceService, MusicHomeRecommendationService {
             || [2, 10001].contains(error) {
             return .expired
         }
-        if error == 2046 {
-            throw MusicServiceError.requestFailed(
-                "汽水触发了安全验证，这一版还过不了验证，请稍后再试扫码"
-            )
-        }
         if [7, 1049].contains(error) {
             return .waiting
         }
         if error != 0 {
-            throw MusicServiceError.requestFailed("汽水登录被拒绝（\(error)）")
+            let detail = PlatformJSON.string(data["description"])
+                ?? PlatformJSON.string(data["status_msg"]) ?? ""
+            throw MusicServiceError.requestFailed(
+                detail.isEmpty ? "汽水登录被拒绝（\(error)）" : "汽水登录被拒绝（\(error)）：\(detail)"
+            )
         }
         switch status {
-        case "new", "unscanned", "":
-            return .waiting
-        case "1", "scanned", "scaned":
+        case "1", "scanned", "scaned", "2":
             return .scanned(nickname: nil)
         case "confirmed", "3", "success", "confirm":
             return try await confirmLogin(token: ticket.token)
         default:
+            return .waiting
+        }
+    }
+
+    private func qrErrorCode(_ response: QishuiPassportSession.Response) -> Int {
+        let data = PlatformJSON.dictionary(response.body["data"]) ?? [:]
+        return PlatformJSON.int(data["error_code"])
+            ?? PlatformJSON.int(response.body["error_code"])
+            ?? PlatformJSON.int(response.body["status_code"]) ?? 0
+    }
+
+    private func checkQRConnect(
+        passport: QishuiPassportSession,
+        token: String,
+        extraForm: [(String, String)],
+        extraQuery: [(String, String)]
+    ) async throws -> QishuiPassportSession.Response {
+        var form: [(String, String)] = [
+            ("token", token), ("need_logo", "false"),
+            ("need_short_url", "false"), ("is_frontier", "true"),
+            ("is_new_login", "1"), ("next", "https://api.qishui.com"),
+        ]
+        let existing = Set(form.map(\.0))
+        form += extraForm.filter { !existing.contains($0.0) }
+        let request = passportRequest(
+            path: "/passport/web/check_qrconnect/",
+            query: [
+                ("aid", "386088"), ("passport_jssdk_version", "2.4.13"),
+                ("passport_jssdk_type", "normal"), ("is_from_ttaccountsdk", "1"),
+            ] + extraQuery,
+            form: form
+        )
+        let response = try await passport.send(request)
+        qrCookies[token] = mergeCookies(qrCookies[token] ?? "", response.cookieHeader)
+        let data = PlatformJSON.dictionary(response.body["data"]) ?? [:]
+        if let sessionCookie = PlatformJSON.string(data["session_cookie"]) {
+            qrCookies[token] = mergeCookies(qrCookies[token] ?? "", sessionCookie)
+        }
+        return response
+    }
+
+    private static func verificationParameters(
+        _ input: Any?, protectingIdentity: Bool = true
+    ) throws -> [String: String] {
+        guard let input else { return [:] }
+        let object: [String: Any]
+        if let values = input as? [String: Any] {
+            object = values
+        } else if let text = input as? String {
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return [:]
+            }
+            if let data = text.data(using: .utf8),
+               let values = try? JSONSerialization.jsonObject(with: data)
+                   as? [String: Any] {
+                object = values
+            } else {
+                guard text.contains("="),
+                      !text.trimmingCharacters(in: .whitespaces).hasPrefix("{"),
+                      let items = URLComponents(
+                          string: "https://api.qishui.com/?" + text
+                      )?.queryItems, !items.isEmpty
+                else { throw MusicServiceError.invalidResponse }
+                object = items.reduce(into: [:]) { $0[$1.name] = $1.value ?? "" }
+            }
+        } else {
             throw MusicServiceError.invalidResponse
+        }
+        let protected: Set<String> = [
+            "token", "aid", "cookie", "sessionid", "sessionid_ss", "next",
+            "device_id", "did", "install_id", "iid", "mstoken",
+            "account_sdk_source_info",
+        ]
+        return try object.reduce(into: [:]) { result, entry in
+            guard !protectingIdentity
+                || !protected.contains(entry.key.lowercased()) else { return }
+            if JSONSerialization.isValidJSONObject(entry.value) {
+                result[entry.key] = String(
+                    decoding: try JSONSerialization.data(withJSONObject: entry.value),
+                    as: UTF8.self
+                )
+            } else {
+                result[entry.key] = PlatformJSON.string(entry.value) ?? ""
+            }
         }
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 struct MusicAccountsPopover: View {
     var onLogin: ((CatalogSource) -> Void)? = nil
@@ -459,6 +460,7 @@ struct MusicLoginSheet: View {
     @State private var errorMessage: String?
     @State private var loginTask: Task<Void, Never>?
     @State private var isCheckingAccount = true
+    @State private var qishuiVerification = QishuiVerificationPresenter.shared
 
     var body: some View {
         Group {
@@ -508,6 +510,15 @@ struct MusicLoginSheet: View {
                 .labelsHidden()
                 .frame(width: 200)
                 .accessibilityLabel("QQ 音乐扫码方式")
+            }
+
+            if let verificationWebView = qishuiVerification.webView {
+                VStack(spacing: 8) {
+                    Text("汽水安全验证").font(.headline)
+                    QishuiVerificationWebView(webView: verificationWebView)
+                        .frame(height: 380)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
             }
 
             Group {
@@ -745,3 +756,18 @@ private extension CatalogSource {
     }
 
 }
+
+
+#if os(iOS)
+struct QishuiVerificationWebView: UIViewRepresentable {
+    let webView: WKWebView
+    func makeUIView(context: Context) -> WKWebView { webView }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+#elseif os(macOS)
+struct QishuiVerificationWebView: NSViewRepresentable {
+    let webView: WKWebView
+    func makeNSView(context: Context) -> WKWebView { webView }
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+#endif
