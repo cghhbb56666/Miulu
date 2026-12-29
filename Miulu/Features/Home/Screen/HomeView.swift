@@ -570,7 +570,11 @@ struct HomeView: View {
                 ))
             }
         }
-        return cards
+        // Some platforms report roaming and daily with the same title;
+        // show each platform + title once so the grid is not crowded
+        // with duplicate cards.
+        var seen = Set<String>()
+        return cards.filter { seen.insert("\($0.source.rawValue)|\($0.title)").inserted }
     }
 
     @ViewBuilder
@@ -652,32 +656,45 @@ struct HomeView: View {
                 playRecommendationQueue(source: source, tracks: tracks.shuffled())
             }
         } label: {
-            ZStack(alignment: .bottomLeading) {
-                cardArtwork(card)
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.55)],
-                    startPoint: .center, endPoint: .bottom
-                )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.title)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(card.subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
+            // Fixed height: artwork must not stretch the card (it pushed
+            // the title to the clipped bottom edge). Text sits inside
+            // the card over a bottom gradient, always fully visible.
+            Color.clear
+                .frame(height: 88)
+                .overlay {
+                    cardArtwork(card)
                 }
-                .padding(10)
-                Image(systemName: "play.circle.fill")
-                    .font(.system(size: 26))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity,
-                           alignment: .topTrailing)
-                    .padding(8)
-            }
-            .frame(height: 96)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.65)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: 56)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.title)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Text(card.subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                }
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.35), radius: 3)
+                        .padding(8)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
     }
